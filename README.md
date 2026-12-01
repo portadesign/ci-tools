@@ -107,3 +107,56 @@ Composer ≥ 2.10. The workflow does not handle exceptions.
 ```sh
 gh workflow disable "Composer audit" -R portadesign/<repo>
 ```
+
+## Backport check
+
+Verifies that the Pimcore advisories of a fork install are covered by `portadesign/pimcore-security-patches`.
+`composer audit` does not match advisories to fork branches (`dev-porta-11.5.14.1 as 11.5.14.1`), so it reports 0
+for Pimcore.
+
+| Trigger | Result |
+|---|---|
+| Pull request, push to the default branch | Fails on a Pimcore advisory with no backport, a missing `patches.lock.json`, or a locked patch package that is not the newest tag of its line |
+| Monday 06:00 UTC | Same check, catches advisories published since the last push |
+
+How it works:
+
+1. Reads the alias version of `pimcore/pimcore` and `pimcore/admin-ui-classic-bundle` from `composer.lock`.
+2. Resolves exactly those upstream versions in a scratch project and runs `composer audit --locked`.
+3. Compares the advisory IDs with `audit-ignore.json` of the locked `pimcore-security-patches` version, fetched from
+   GitHub.
+
+It does not prove that a patch applies; the plugin output on `composer install` does. No advisory ignore is written.
+
+### Install
+
+```sh
+composer config repositories.ci-tools vcs https://github.com/portadesign/ci-tools
+composer require --dev portadesign/ci-tools:dev-main
+vendor/bin/ci-tools backport-check 8.1
+```
+
+Without Composer:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/portadesign/ci-tools/main/bin/ci-tools | sh -s backport-check 8.1
+```
+
+The command writes `.github/workflows/backport-check.yml`. Commit the file. Arguments: the PHP version (default
+`8.3`) and, optionally, the name of a repository secret holding Composer auth JSON (default none). The check needs no
+secret: it resolves the upstream Pimcore releases from Packagist and reads `audit-ignore.json` from the public
+`portadesign/pimcore-security-patches` repository with the workflow token.
+
+### Test locally
+
+```sh
+DIR=/path/to/project scripts/backport-check/check.sh
+```
+
+Needs `composer`, `jq` and an authenticated `gh`. `IGNORE_FILE` replaces the fetched `audit-ignore.json`.
+
+### Turn off
+
+```sh
+gh workflow disable "Backport check" -R portadesign/<repo>
+```
