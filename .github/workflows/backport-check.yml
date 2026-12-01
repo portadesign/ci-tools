@@ -1,0 +1,43 @@
+name: Backport check
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        type: string
+        default: '8.3'
+      composer-version:
+        type: string
+        default: 'v2'
+      ref:
+        type: string
+        default: main
+    secrets:
+      composer-auth:
+        required: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ inputs.php-version }}
+          tools: composer:${{ inputs.composer-version }}
+          coverage: none
+
+      - env:
+          REF: ${{ inputs.ref }}
+          COMPOSER_AUTH: ${{ secrets.composer-auth }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$REF" in *[!A-Za-z0-9._/-]*|*..*) echo "Invalid ref: $REF"; exit 1;; esac
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/portadesign/ci-tools/$REF/scripts/backport-check/check.sh" -o "$RUNNER_TEMP/backport-check.sh"
+          bash "$RUNNER_TEMP/backport-check.sh"
